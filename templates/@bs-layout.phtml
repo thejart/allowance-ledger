@@ -29,7 +29,7 @@
 		<ul class="navbar-nav flex-row gap-3">
 		  <li class="nav-item"><a class="nav-link {$budgetLiClass}" href="{$thisScript}">Ledger</a></li>
 		  <li class="nav-item"><a class="nav-link {$summaryLiClass}" href="{$thisScript}?verb=summary">Summary</a></li>
-		  <li class="nav-item"><a class="nav-link" href="#" data-bs-toggle="modal" data-bs-target="#newLedgerModal">New Transaction</a></li>
+		  <li class="nav-item"><a id="newTransactionLink" class="nav-link" href="#" data-bs-toggle="modal" data-bs-target="#newLedgerModal">New Transaction</a></li>
 		</ul>
 		<form class="d-flex ms-auto me-3" action="{$thisScript}" method="GET" role="search">
 		  <input type="hidden" name="verb" value="{$verbSearch}">
