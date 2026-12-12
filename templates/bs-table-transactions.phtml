@@ -119,4 +119,12 @@ function bindMoreTransactionsClick() {
 	});
 }
 bindMoreTransactionsClick();
+
+// keyboard support: the first Tab press on the page jumps straight to "New Transaction"
+$(document).on('keydown', function(e) {
+	if (e.key === 'Tab' && !e.shiftKey && document.activeElement === document.body) {
+		e.preventDefault();
+		$('#newTransactionLink').trigger('focus');
+	}
+});
 </script>
