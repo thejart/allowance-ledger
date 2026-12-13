@@ -125,4 +125,14 @@ class BankCsvParserTest extends TestCase
     {
         $this->assertSame([], $this->parser->parse(self::METADATA . self::HEADER));
     }
+
+    public function testDisplayNameTrimsCardNoise(): void
+    {
+        $this->assertSame(
+            'GOOGLE *Workspace_ever cc@google.com CA',
+            BankTransactionManager::displayName('Check Card Purchase', 'GOOGLE *Workspace_ever cc@google.com CA Date 12/01/26 24692166335401860349719 5817 Card 6742')
+        );
+        $this->assertSame('Online Transfer: From Share 0035', BankTransactionManager::displayName('Online Transfer', 'From Share 0035'));
+        $this->assertSame('Dividend', BankTransactionManager::displayName('Dividend', ''));
+    }
 }
