@@ -230,8 +230,8 @@ if (isset($verb)) {
 			}
 			$parser = new BankCsvParser();
 			list($inserted, $skipped) = $bankManager->importTransactions($parser->parse(file_get_contents($upload['tmp_name'])));
-			$query = ['imported' => $inserted, 'skipped' => $skipped];
-			error_log("imported bank csv: {$inserted} new, {$skipped} skipped");
+			$query = ['imported' => $inserted, 'skipped' => $skipped, 'ignored' => $parser->ignoredRows];
+			error_log("imported bank csv: {$inserted} new, {$skipped} skipped, {$parser->ignoredRows} non-transaction rows ignored");
 		} catch (Exception $e) {
 			$query = ['importError' => $e->getMessage()];
 			error_log('bank csv import failed: '. $e->getMessage());
@@ -368,6 +368,10 @@ function buildImportFlash() {
 		$message = $inserted. ' new transaction'. ($inserted == 1 ? '' : 's'). ' imported';
 		if ($skipped) {
 			$message .= ", {$skipped} already imported";
+		}
+		$ignored = (int)($_GET['ignored'] ?? 0);
+		if ($ignored) {
+			$message .= ", {$ignored} comment row". ($ignored == 1 ? '' : 's'). ' ignored';
 		}
 		return ['class' => 'alert-success', 'message' => $message];
 	}

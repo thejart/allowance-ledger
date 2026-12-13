@@ -66,7 +66,8 @@ $failed = false;
 foreach ($files as $file) {
 	try {
 		[$inserted, $skipped] = $manager->importTransactions($parser->parse(file_get_contents($file)));
-		fwrite(STDOUT, basename($file). ": {$inserted} new, {$skipped} already imported\n");
+		fwrite(STDOUT, basename($file). ": {$inserted} new, {$skipped} already imported"
+			. ($parser->ignoredRows ? ", {$parser->ignoredRows} comment rows ignored" : ''). "\n");
 		if ($archiveDir !== null) {
 			rename($file, $archiveDir. '/'. date('Ymd-His'). '-'. basename($file));
 		}

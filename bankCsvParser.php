@@ -15,9 +15,13 @@ class BankCsvParser
 	const HEADER_FIRST_COLUMN = 'Transaction Number';
 	const UID_NAMESPACE = 'dccu-checking';
 
+	/** @var int rows in the last parse() that moved no money, eg. "Comment" rows */
+	public $ignoredRows = 0;
+
 	/**
 	 * @param string $contents raw CSV file contents
-	 * @return array[] normalized transactions, in file order
+	 * @return array[] normalized transactions, in file order; rows that move
+	 *                 no money are left out and counted in $ignoredRows
 	 * @throws InvalidArgumentException when no header row is found
 	 */
 	public function parse($contents)
@@ -61,7 +65,8 @@ class BankCsvParser
 	 */
 	protected function normalizeRows(array $rows)
 	{
-		$transactions = array_map([$this, 'normalizeRow'], $rows);
+		$transactions = array_values(array_filter(array_map([$this, 'normalizeRow'], $rows)));
+		$this->ignoredRows = count($rows) - count($transactions);
 
 		// The bank's transaction number is built from the posting date,
 		// amount and type, so two identical purchases on the same day (two
@@ -101,7 +106,7 @@ class BankCsvParser
 
 	/**
 	 * @param array $row keyed by CSV header name
-	 * @return array
+	 * @return array|null null for a row that moves no money
 	 */
 	protected function normalizeRow(array $row)
 	{
@@ -113,17 +118,19 @@ class BankCsvParser
 		if ($txnNumber === '') {
 			throw new InvalidArgumentException('Row is missing a Transaction Number');
 		}
+		// The export includes rows that aren't transactions, like
+		// "...*0.00*542**Comment", with no amount (or 0.00) on either side.
+		if (!$debit && !$credit) {
+			return null;
+		}
 		$postedDate = DateTime::createFromFormat('!m/d/Y', $date);
 		if (!$postedDate) {
 			throw new InvalidArgumentException("Unrecognized date '{$date}' for transaction {$txnNumber}");
 		}
-		if ($debit === null && $credit === null) {
-			throw new InvalidArgumentException("Transaction {$txnNumber} has neither a debit nor a credit amount");
-		}
 
 		// Debits are exported as negative numbers already; be defensive in
 		// case that ever changes.
-		$amount = $debit !== null ? -abs($debit) : abs($credit);
+		$amount = $debit ? -abs($debit) : abs($credit);
 		$memo = $row['Memo'] ?? '';
 
 		return [

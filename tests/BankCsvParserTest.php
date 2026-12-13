@@ -109,6 +109,19 @@ class BankCsvParserTest extends TestCase
         $this->assertSame(2000.0, $rows[0]['balance']);
     }
 
+    public function testCommentRowsWithNoAmountAreIgnored(): void
+    {
+        $rows = $this->parser->parse($this->csv(
+            $this->sampleRows()[0],
+            '"20261021000000[-5:EST]*0.00*542**Comment",10/21/2026,"Comment","Card replaced",,,12873.22,',
+            '"20261021000000[-5:EST]*0.00*542**Comment",10/21/2026,"Comment","",0.00,,12873.22,',
+            $this->sampleRows()[1]
+        ));
+        $this->assertCount(2, $rows);
+        $this->assertSame(2, $this->parser->ignoredRows);
+        $this->assertSame([-16.80, 10000.0], array_column($rows, 'amount'));
+    }
+
     public function testRejectsAFileWithoutTheHeader(): void
     {
         $this->expectException(InvalidArgumentException::class);
