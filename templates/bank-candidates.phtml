@@ -1,0 +1,12 @@
+{if $candidates}
+<div class="list-group list-group-flush">
+{foreach $candidates as $c}
+	<button type="button" class="list-group-item list-group-item-action candidate d-flex justify-content-between" data-ledger-id="{$c->id}">
+		<span><?= h($c->description) ?> <span class="text-body-secondary">&middot; {$c->tshort}</span></span>
+		<span class="text-nowrap">{$c->formattedAmount}{if $c->amountDiffers} <span class="bi bi-exclamation-triangle text-body-tertiary" title="amount differs from the bank's"></span>{/if}</span>
+	</button>
+{/foreach}
+</div>
+{else}
+<div class="small text-body-tertiary">No unmatched ledger entries within 45 days of this transaction{if $searchQuery} matching that filter{/if}. If it doesn't belong in the ledger, dismiss it.</div>
+{/if}

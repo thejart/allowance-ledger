@@ -1,0 +1,376 @@
+{if $flash}
+<div class="alert {$flash['class']} alert-dismissible mt-3" role="alert">
+	<?= h($flash['message']) ?>
+	<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+</div>
+{/if}
+
+<div class="d-flex flex-wrap align-items-center gap-3 my-3">
+	<h5 class="mb-0"><span id="remainingCount">{$unreconciledCount}</span> to reconcile</h5>
+	{if $strongCount}
+	<button id="acceptStrong" type="button" class="btn btn-sm btn-success">Accept {$strongCount} confident match<?= $strongCount == 1 ? '' : 'es' ?></button>
+	{/if}
+	<form class="d-flex gap-2 ms-auto" action="{$thisScript}" method="POST" enctype="multipart/form-data">
+		<input type="hidden" name="verb" value="{$verbImport}">
+		<input class="form-control form-control-sm" type="file" name="csv" accept=".csv,text/csv" required aria-label="Bank CSV export">
+		<button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Import CSV</button>
+	</form>
+</div>
+
+<p class="small text-body-secondary">
+	Pick the ledger entry each posted transaction belongs to. Matching doesn't clear anything; matched entries get a
+	<span class="bi bi-bank text-primary"></span> on the ledger so you know they're ready to clear.
+	<span class="d-none d-md-inline">Keys: <kbd>j</kbd>/<kbd>k</kbd> move, <kbd>Enter</kbd> or <kbd>1</kbd>-<kbd>3</kbd> pick, <kbd>o</kbd> other, <kbd>d</kbd> dismiss, <kbd>u</kbd> undo.</span>
+</p>
+
+<div id="emptyState" class="text-center text-body-secondary py-5 {if $unreconciledCount}d-none{/if}">
+	<span class="bi bi-check2-circle fs-1 d-block mb-2"></span>
+	All caught up. Import a newer CSV from online banking when you're ready.
+</div>
+
+{if $unreconciled}
+<table class="table align-middle" id="unreconciledTable">
+<tbody>
+{foreach $unreconciled as $b}
+<tr class="bank-row" data-bank-id="{$b->id}" data-strong="<?= $b->strong ? 1 : 0 ?>">
+	<td class="text-nowrap">{$b->tshort}</td>
+	<td>
+		<div title="<?= h($b->memo) ?>"><?= h($b->displayName) ?></div>
+		<div class="small text-body-secondary">
+			<?= h($b->type) ?>
+			{if $b->purchase_date && $b->purchase_date != $b->posted_date}
+				&middot; swiped <?= date('n/j', strtotime($b->purchase_date)) ?>
+			{/if}
+		</div>
+	</td>
+	<td class="text-end text-nowrap {if $b->amount > 0}text-success{/if}">{$b->formattedAmount}</td>
+	<td class="suggestions">
+	{foreach $b->suggestions as $n => $c}
+		<button type="button" data-ledger-id="{$c->id}" title="ledger entry from {$c->tshort}"
+			class="btn btn-sm suggestion mb-1 {if $c->isBest && $b->strong}btn-success{elseif $c->isBest}btn-outline-primary{else}btn-outline-secondary{/if}">
+			<span class="badge text-bg-light border me-1 key-hint"><?= $n + 1 ?></span>
+			<?= h($c->description) ?> &middot; {$c->tshort} &middot; {$c->formattedAmount}
+			{if $c->amountDiffers}<span class="bi bi-exclamation-triangle ms-1" title="amount differs from the bank's"></span>{/if}
+		</button>
+	{/foreach}
+	{if !$b->suggestions}
+		<span class="small text-body-tertiary">no likely ledger entry</span>
+	{/if}
+	</td>
+	<td class="text-end text-nowrap">
+		<button type="button" class="btn btn-sm btn-link pick-other">Other&hellip;</button>
+		<button type="button" class="btn btn-sm btn-outline-secondary dismiss" title="Not in the ledger (transfer, fee, interest...)">Dismiss</button>
+	</td>
+</tr>
+<tr class="other-row d-none" data-other-for="{$b->id}">
+	<td colspan="5" class="bg-body-tertiary">
+		<input type="search" class="form-control form-control-sm mb-2 other-search" placeholder="filter unmatched ledger entries by description; Enter picks the first, Esc closes">
+		<div class="candidates"></div>
+	</td>
+</tr>
+{/foreach}
+</tbody>
+</table>
+{/if}
+
+{if $recent}
+<h6 class="mt-5 text-body-secondary">Recently reconciled</h6>
+<table class="table table-sm small text-body-secondary">
+<tbody>
+{foreach $recent as $b}
+<tr>
+	<td class="text-nowrap">{$b->tshort}</td>
+	<td title="<?= h($b->memo) ?>"><?= h($b->displayName) ?></td>
+	<td class="text-end text-nowrap">{$b->formattedAmount}</td>
+	<td>
+	{if $b->status == 'matched'}
+		<span class="bi bi-link-45deg"></span>
+		<?= h($b->ledger_description) ?> &middot; <?= date('n/j', strtotime($b->ledger_time)) ?>
+		{if !$b->ledger_cleared}<span class="badge text-bg-info ms-1">not cleared yet</span>{/if}
+	{else}
+		<em>dismissed</em>
+	{/if}
+	</td>
+	<td class="text-end">
+		<button type="button" class="btn btn-sm btn-link p-0 reopen" data-bank-id="{$b->id}" data-action="<?= $b->status == 'matched' ? 'unmatch' : 'undismiss' ?>">reopen</button>
+	</td>
+</tr>
+{/foreach}
+</tbody>
+</table>
+{/if}
+
+<div id="reconcileStatus" class="position-fixed bottom-0 end-0 m-3" style="z-index: 1080"></div>
+
+<script type="application/json" id="reconcileConfig"><?= json_encode(['script' => $thisScript, 'verbs' => $verbs]) ?></script>
+<script>
+(function() {
+	var config = JSON.parse(document.getElementById('reconcileConfig').textContent);
+	var undoStack = [];
+	var active = null;
+	var busy = false;
+
+	function post(action, data) {
+		return $.post(config.script, $.extend(data, { verb: config.verbs[action] }));
+	}
+
+	function visibleRows() {
+		return $('tr.bank-row').not('.d-none');
+	}
+
+	function setActive(row) {
+		$('tr.bank-row').removeClass('table-active');
+		active = row && row.length ? row : null;
+		if (active) {
+			active.addClass('table-active');
+			active[0].scrollIntoView({ block: 'nearest' });
+		}
+	}
+
+	function updateCount() {
+		var remaining = visibleRows().length;
+		$('#remainingCount').text(remaining);
+		$('#emptyState').toggleClass('d-none', remaining > 0);
+		var strong = visibleRows().filter('[data-strong="1"]').length;
+		$('#acceptStrong').toggleClass('d-none', strong === 0)
+			.text('Accept ' + strong + ' confident match' + (strong === 1 ? '' : 'es'));
+	}
+
+	function status(message, kind, withUndo) {
+		var box = $('<div class="alert py-2 px-3 mb-0 shadow-sm"></div>').addClass('alert-' + (kind || 'secondary')).text(message);
+		if (withUndo) {
+			box.append(' ', $('<a href="#" class="alert-link">Undo</a>').on('click', function(e) {
+				e.preventDefault();
+				undo();
+			}));
+		}
+		$('#reconcileStatus').empty().append(box);
+		clearTimeout(status.timer);
+		status.timer = setTimeout(function() { box.fadeOut(); }, 6000);
+	}
+
+	function otherRowFor(row) {
+		return $('tr.other-row[data-other-for="' + row.data('bankId') + '"]');
+	}
+
+	function hideRow(row) {
+		var next = row.nextAll('tr.bank-row').not('.d-none').first();
+		if (!next.length) {
+			next = row.prevAll('tr.bank-row').not('.d-none').first();
+		}
+		row.addClass('d-none');
+		otherRowFor(row).addClass('d-none');
+		if (!active || active[0] === row[0]) {
+			setActive(next);
+		}
+		updateCount();
+	}
+
+	function showRow(row) {
+		row.removeClass('d-none');
+		setActive(row);
+		updateCount();
+	}
+
+	// A ledger entry can only match one bank transaction, so once it's taken
+	// stop offering it on other rows.
+	function setLedgerTaken(ledgerId, taken) {
+		$('.suggestion[data-ledger-id="' + ledgerId + '"]').toggleClass('d-none', taken)
+			.closest('td').each(function() {
+				$(this).find('.suggestion').not('.d-none').each(function(i) {
+					$(this).find('.key-hint').text(i + 1);
+				});
+			});
+	}
+
+	function failed(res) {
+		status(res && res.error ? res.error : 'Something went wrong; reload and try again.', 'danger');
+		return null;
+	}
+
+	function match(row, ledgerId) {
+		return post('match', { id: row.data('bankId'), ledgerId: ledgerId }).then(function(res) {
+			if (!res.ok) {
+				return failed(res);
+			}
+			hideRow(row);
+			setLedgerTaken(ledgerId, true);
+			return { type: 'match', row: row, ledgerId: ledgerId };
+		}, failed);
+	}
+
+	function dismiss(row) {
+		return post('dismiss', { id: row.data('bankId') }).then(function(res) {
+			if (!res.ok) {
+				return failed(res);
+			}
+			hideRow(row);
+			return { type: 'dismiss', row: row };
+		}, failed);
+	}
+
+	function revert(action) {
+		var inverse = action.type === 'match' ? 'unmatch' : 'undismiss';
+		return post(inverse, { id: action.row.data('bankId') }).then(function(res) {
+			if (!res.ok) {
+				return failed(res);
+			}
+			if (action.type === 'match') {
+				setLedgerTaken(action.ledgerId, false);
+			}
+			showRow(action.row);
+		}, failed);
+	}
+
+	// Run steps one at a time (each returns a promise), collecting results
+	function sequence(items, step) {
+		var results = [];
+		return items.reduce(function(chain, item) {
+			return chain.then(function() {
+				return step(item).then(function(result) { results.push(result); });
+			});
+		}, $.Deferred().resolve().promise()).then(function() { return results; });
+	}
+
+	// Start one action (or batch) at a time; `start` returns a promise of
+	// the action(s) done, which become one entry on the undo stack.
+	function perform(start, describe) {
+		if (busy) {
+			return;
+		}
+		busy = true;
+		$.when(start()).then(function(actions) {
+			actions = [].concat(actions).filter(Boolean);
+			if (actions.length) {
+				undoStack.push(actions);
+				status(describe(actions), 'success', true);
+			}
+		}).always(function() { busy = false; });
+	}
+
+	function undo() {
+		var actions = undoStack.pop();
+		if (!actions || busy) {
+			return;
+		}
+		busy = true;
+		sequence(actions.slice().reverse(), revert).then(function() {
+			status('Undone', 'secondary');
+		}).always(function() { busy = false; });
+	}
+
+	function pickSuggestion(row, index) {
+		var button = row.find('.suggestion').not('.d-none').eq(index);
+		if (button.length) {
+			perform(function() { return match(row, button.data('ledgerId')); }, function() { return 'Matched'; });
+		}
+	}
+
+	function loadCandidates(row) {
+		var other = otherRowFor(row);
+		$.get(config.script, {
+			verb: config.verbs.candidates,
+			id: row.data('bankId'),
+			q: other.find('.other-search').val()
+		}, function(html) {
+			other.find('.candidates').html(html);
+		});
+	}
+
+	function toggleOther(row) {
+		var other = otherRowFor(row);
+		other.toggleClass('d-none');
+		if (!other.hasClass('d-none')) {
+			loadCandidates(row);
+			other.find('.other-search').trigger('focus');
+		}
+	}
+
+	// --- mouse ---
+
+	$(document).on('click', 'tr.bank-row', function() { setActive($(this)); });
+	$(document).on('click', '.suggestion', function() {
+		var row = $(this).closest('tr.bank-row');
+		var ledgerId = $(this).data('ledgerId');
+		perform(function() { return match(row, ledgerId); }, function() { return 'Matched'; });
+	});
+	$(document).on('click', '.dismiss', function() {
+		var row = $(this).closest('tr.bank-row');
+		perform(function() { return dismiss(row); }, function() { return 'Dismissed'; });
+	});
+	$(document).on('click', '.pick-other', function() { toggleOther($(this).closest('tr.bank-row')); });
+	$(document).on('click', '.candidate', function() {
+		var row = $('tr.bank-row[data-bank-id="' + $(this).closest('tr.other-row').data('otherFor') + '"]');
+		var ledgerId = $(this).data('ledgerId');
+		perform(function() { return match(row, ledgerId); }, function() { return 'Matched'; });
+	});
+	$('#acceptStrong').on('click', function() {
+		var rows = visibleRows().filter('[data-strong="1"]').toArray();
+		perform(function() {
+			return sequence(rows, function(tr) {
+				var row = $(tr);
+				return match(row, row.find('.suggestion').not('.d-none').first().data('ledgerId'));
+			});
+		}, function(actions) { return 'Matched ' + actions.length; });
+	});
+	$('.reopen').on('click', function() {
+		post($(this).data('action'), { id: $(this).data('bankId') }).then(function(res) {
+			return res.ok ? window.location.reload() : failed(res);
+		}, failed);
+	});
+
+	var searchTimer;
+	$(document).on('input', '.other-search', function() {
+		var row = $('tr.bank-row[data-bank-id="' + $(this).closest('tr.other-row').data('otherFor') + '"]');
+		clearTimeout(searchTimer);
+		searchTimer = setTimeout(function() { loadCandidates(row); }, 250);
+	});
+	$(document).on('keydown', '.other-search', function(e) {
+		var other = $(this).closest('tr.other-row');
+		if (e.key === 'Escape') {
+			other.addClass('d-none');
+			$(this).trigger('blur');
+		} else if (e.key === 'Enter') {
+			e.preventDefault();
+			other.find('.candidate').first().trigger('click');
+		}
+	});
+
+	// --- keyboard ---
+
+	$(document).on('keydown', function(e) {
+		if (e.ctrlKey || e.metaKey || e.altKey || $(e.target).is('input, textarea, select')
+				|| ($(e.target).is('button, a') && (e.key === 'Enter' || e.key === ' ')) || $('.modal.show').length) {
+			return;
+		}
+		var rows = visibleRows();
+		var index = active ? rows.index(active) : -1;
+		var handled = true;
+		if (e.key === 'j') {
+			setActive(rows.eq(Math.min(index + 1, rows.length - 1)));
+		} else if (e.key === 'k') {
+			setActive(rows.eq(Math.max(index - 1, 0)));
+		} else if (e.key === 'u') {
+			undo();
+		} else if (!active) {
+			handled = false;
+		} else if (e.key === 'Enter') {
+			pickSuggestion(active, 0);
+		} else if (e.key === '1' || e.key === '2' || e.key === '3') {
+			pickSuggestion(active, parseInt(e.key, 10) - 1);
+		} else if (e.key === 'd') {
+			var row = active;
+			perform(function() { return dismiss(row); }, function() { return 'Dismissed'; });
+		} else if (e.key === 'o') {
+			toggleOther(active);
+		} else {
+			handled = false;
+		}
+		if (handled) {
+			e.preventDefault();
+		}
+	});
+
+	setActive(visibleRows().first());
+})();
+</script>

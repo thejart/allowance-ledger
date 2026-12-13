@@ -16,7 +16,7 @@ class LedgerManager {
 	 */
 	public function __construct($username, $password, $database, $table = 'ledger', ?PDO $pdo = null)
 	{
-		$this->pdo = $pdo ?? new PDO("mysql:host=localhost;dbname=". $database, $username, $password);
+		$this->pdo = $pdo ?? Database::connect($username, $password, $database);
 		$this->table = $table;
 	}
 

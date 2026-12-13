@@ -18,6 +18,16 @@
 			<input type="text" class="form-control" id="timestamp" placeholder="timestamp" value="{$time}" readonly>
 			<label for="timestamp">timestamp</label>
 		</div>
+		{if $bankMatch}
+		<div class="alert alert-primary py-2 small">
+			<span class="bi bi-bank me-1"></span>
+			Posted {$bankMatch->tlong}: <?= h($bankMatch->displayName) ?> <strong>{$bankMatch->formattedAmount}</strong>
+			{if abs(abs($bankMatch->amount) - (float)str_replace(',', '', $amount)) >= 0.005}
+			<div class="mt-1">The bank's amount differs from this entry's.
+				<a href="#" onclick="document.getElementById('amount').value='<?= number_format(abs($bankMatch->amount), 2, '.', '') ?>'; return false;">Use {$bankMatch->formattedAmount}</a></div>
+			{/if}
+		</div>
+		{/if}
 		<div class="d-grid mb-4">
 		{if $cleared}
 			<input type="checkbox" class="btn-check" name="cleared" id="cleared" value="1" checked autocomplete="off">
