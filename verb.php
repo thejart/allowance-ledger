@@ -12,4 +12,11 @@ class Verb
 	const UPDATE             = 'update';
 	const DELETE             = 'delete';
 	const UPDATE_MODAL       = 'updateModal';
+	const RECONCILE          = 'reconcile';
+	const BANK_IMPORT        = 'bankImport';
+	const BANK_MATCH         = 'bankMatch';
+	const BANK_UNMATCH       = 'bankUnmatch';
+	const BANK_DISMISS       = 'bankDismiss';
+	const BANK_UNDISMISS     = 'bankUndismiss';
+	const BANK_CANDIDATES    = 'bankCandidates';
 }
