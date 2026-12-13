@@ -20,6 +20,11 @@
 
 	<td>
 		{$t->description}
+		{if $t->bankMatch && !$t->cleared}
+			<span class="bi bi-bank text-primary ms-1" title="Posted at the bank <?= h($t->bankMatch->tshort. ': '. $t->bankMatch->displayName. ' '. $t->bankMatch->formattedAmount) ?> - ready to clear"></span>
+		{elseif $t->bankMatch}
+			<span class="bi bi-link-45deg text-body-tertiary ms-1" title="Matched to bank transaction <?= h($t->bankMatch->tshort. ': '. $t->bankMatch->displayName) ?>"></span>
+		{/if}
 	</td>
 
 	<td>
@@ -50,6 +55,11 @@
 
 	<td>
 		{$t->description}
+		{if $t->bankMatch && !$t->cleared}
+			<span class="bi bi-bank text-primary ms-1" title="Posted at the bank <?= h($t->bankMatch->tshort. ': '. $t->bankMatch->displayName. ' '. $t->bankMatch->formattedAmount) ?> - ready to clear"></span>
+		{elseif $t->bankMatch}
+			<span class="bi bi-link-45deg text-body-tertiary ms-1" title="Matched to bank transaction <?= h($t->bankMatch->tshort. ': '. $t->bankMatch->displayName) ?>"></span>
+		{/if}
 	</td>
 
 	<td>

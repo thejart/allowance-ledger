@@ -57,8 +57,11 @@ if (isset($verb)) {
 		$template->totalBalance = $ledgerManager->getBalance();
 		$template->daysLeft = $ledgerManager->numberOfDaysLeftInPayPeriod();
 		$template->unclearedAmount = number_format($ledgerManager->getUnclearedAmount(), 2);
-		$template->transactions = $ledgerManager->retrieveARangeOfTransactions($windowStartDate);
-		$template->unclearedTransactions = $ledgerManager->getAllUnclearedTransactionsBeforeCutoffDate($windowStartDate);
+		$transactions = $ledgerManager->retrieveARangeOfTransactions($windowStartDate);
+		$unclearedTransactions = $ledgerManager->getAllUnclearedTransactionsBeforeCutoffDate($windowStartDate);
+		$bankManager->attachMatchesToLedgerTransactions($transactions, $unclearedTransactions);
+		$template->transactions = $transactions;
+		$template->unclearedTransactions = $unclearedTransactions;
 		$template->budgetLiClass = 'active';
 		$template->summaryLiClass = '';
 		$template->reconcileLiClass = '';
@@ -80,8 +83,11 @@ if (isset($verb)) {
 		$template->thisScript = $thisScript;
 		$template->windowEndDate = $windowEndDate;
 		$template->windowStartDate = $windowStartDate;
-		$template->transactions = $ledgerManager->retrieveARangeOfTransactions($windowStartDate, $windowEndDate);
-		$template->unclearedTransactions = $ledgerManager->getAllUnclearedTransactionsBeforeCutoffDate($windowStartDate);
+		$transactions = $ledgerManager->retrieveARangeOfTransactions($windowStartDate, $windowEndDate);
+		$unclearedTransactions = $ledgerManager->getAllUnclearedTransactionsBeforeCutoffDate($windowStartDate);
+		$bankManager->attachMatchesToLedgerTransactions($transactions, $unclearedTransactions);
+		$template->transactions = $transactions;
+		$template->unclearedTransactions = $unclearedTransactions;
 		$template->nextWindowEnd = $windowStartDate;
 		$template->verbMoreTransactions = Verb::MORE_TRANSACTIONS;
 		$template->setFile('templates/more-transactions.phtml')
@@ -176,6 +182,8 @@ if (isset($verb)) {
 		$template->description = $transaction->description;
 		$template->amount = $transaction->amount;
 		$template->cleared = $transaction->cleared;
+		$bankManager->attachMatchesToLedgerTransactions([$transaction]);
+		$template->bankMatch = $transaction->bankMatch;
 		$template->time = date('M j, Y g:i A', strtotime($transaction->time));
 		$template->verbUpdate = Verb::UPDATE;
 		$template->verbDelete = Verb::DELETE;
