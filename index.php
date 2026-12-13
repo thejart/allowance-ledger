@@ -1,5 +1,6 @@
 <?php
 $startTime = microtime(true);
+require 'database.php';
 require 'ledgerManager.php';
 require 'verb.php';
 // Credit to https://github.com/adamtomecek/Template
@@ -10,8 +11,14 @@ $pathArray = pathinfo(__FILE__);
 $path = "allowance-ledger/";
 $thisScript = $pathArray['basename'];
 $host = $_SERVER['HTTP_HOST'];
-list($user, $password, $database, $table) = setupEnvironment();
-$ledgerManager = new LedgerManager($user, $password, $database, $table);
+try {
+	$env = Database::readEnv(__DIR__. '/.env');
+} catch (RuntimeException $e) {
+	error_log($e->getMessage(). ', exiting');
+	exit(1);
+}
+$pdo = Database::connectWithEnv($env);
+$ledgerManager = new LedgerManager($env['username'], $env['password'], $env['database'], $env['ledgerTable'], $pdo);
 
 $verb = getRequestParam('verb', Verb::TRANSACTIONS);
 $id = (int)getRequestParam('id');
@@ -173,15 +180,6 @@ if (isset($verb)) {
 $logString = "[jart] verb: ". $verb. " duration: ". $duration. " in secs: ". (microtime(true)-$startTime);
 error_log($logString);
 
-function setupEnvironment() {
-	try {
-		$environmentFile = file_get_contents('.env');
-	} catch (Exception $e) {
-		error_log('Mysql creds not determined, exiting');
-		exit(1);
-	}
-	return explode("\n", $environmentFile);
-}
 function getRequestParam($field, $default = null) {
 	return isset($_REQUEST[$field]) ? $_REQUEST[$field] : $default;
 }
